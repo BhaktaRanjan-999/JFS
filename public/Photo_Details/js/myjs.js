@@ -18,7 +18,7 @@ function showDetails() {
         "stroustrup": "images/stroustrup.jpg",
         "juergen": "images/juergen.jpg",
         "krishna": "images/krishna.jpg",
-
+        "bhakta_ranjan": "images/bhakta_ranjan.jpg",
         "bill_gates": "images/bill_gates.jpg",
         "steve_jobs": "images/steve_jobs.jpg",
         "elon_musk": "images/elon_musk.jpg",
@@ -48,7 +48,8 @@ function showDetails() {
         "tim_berner": "Tim Berners-Lee invented the World Wide Web.",
         "Sundar_Pichai": "Sundar Pichai is the CEO of Google.",
         "satyanadella": "Satya Nadella is the CEO of Microsoft.",
-        "AdaLovelace": "Ada Lovelace was the first computer programmer."
+        "AdaLovelace": "Ada Lovelace was the first computer programmer.",
+        "bhakta_ranjan": "Myself Bhakta Ranjan. An under graduate at IARE"
     };
 
     if (name === "") {

@@ -12,7 +12,8 @@
         .controls { background-color: #e9ecef; padding: 20px; border-radius: 8px; margin-bottom: 20px; border: 1px solid #ddd; }
         .input-group { margin-bottom: 15px; }
         label { font-weight: bold; display: block; margin-bottom: 5px; color: #555; }
-        input[type="text"], input[type="file"] { padding: 10px; width: 100%; box-sizing: border-box; border: 1px solid #ccc; border-radius: 5px; }
+        
+        select, input[type="file"] { padding: 10px; width: 100%; box-sizing: border-box; border: 1px solid #ccc; border-radius: 5px; font-size: 16px; }
         
         button { width: 100%; padding: 12px; background-color: #007bff; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; font-weight: bold; transition: background 0.3s; }
         button:hover { background-color: #0056b3; }
@@ -23,13 +24,23 @@
         th { background-color: #007bff; color: white; text-transform: uppercase; letter-spacing: 1px; }
         td { background-color: #fff; height: 80px; }
         
-        .cell-content { font-size: 0.95em; line-height: 1.5; }
+        .cell-content { font-size: 0.95em; line-height: 1.5; padding: 5px; border-radius: 4px; }
         .batch-tag { font-weight: bold; color: #d63384; display: block; margin-bottom: 5px; text-transform: uppercase; font-size: 0.85em; }
         .lunch-cell { background-color: #f8f9fa; font-weight: bold; color: #666; width: 50px; }
         
+        /* HIGHLIGHT STYLE for SU-B2 */
+        .highlight-su-b2 {
+            background-color: #fffacd; 
+            border: 2px solid #ffcc00;
+        }
+        .highlight-su-b2 .batch-tag {
+            color: #d60000;
+            text-decoration: underline;
+        }
+
         .status-msg { margin-top: 10px; text-align: center; font-weight: bold; }
-        .error { color: red; }
         .success { color: green; }
+        .error { color: red; }
     </style>
 </head>
 <body>
@@ -44,8 +55,10 @@
         </div>
         
         <div class="input-group">
-            <label>2. Enter Faculty ID or Name:</label>
-            <input type="text" id="searchInput" placeholder="e.g., FAC001 or XYZ">
+            <label>2. Select Faculty:</label>
+            <select id="facultySelect" disabled>
+                <option value="">-- Upload CSV first --</option>
+            </select>
         </div>
         
         <button id="btnShow" onclick="generateSchedule()">Show Schedule</button>
@@ -57,50 +70,122 @@
 
 <script>
     let globalData = [];
-    let headers = [];
+    
+    // Column Mappings (Filled automatically)
+    let colMap = {
+        FACULTY: "FACULTY",
+        FACULTYID: "FACULTYID",
+        BATCH: "BATCH",
+        DAY: "DAY",
+        SESSION: "SESSION",
+        COURSE: "COURSE",
+        ROOM: "ROOM"
+    };
 
-    // 1. Listen for file upload
     document.getElementById("csvFile").addEventListener("change", function () {
         const file = this.files[0];
         if (!file) return;
 
         Papa.parse(file, {
             header: true,
-            skipEmptyLines: true, // Important!
-            transformHeader: function(h) { return h.trim(); }, // Removes accidental spaces in headers
+            skipEmptyLines: "greedy", // Skips lines that are empty or whitespace
+            transformHeader: function(h) { return h.trim(); }, // Remove spaces from headers
             complete: function (result) {
+                if(result.data.length === 0) {
+                    alert("File appears empty!");
+                    return;
+                }
+                
+                // 1. Detect Columns Case-Insensitively
+                const headers = result.meta.fields;
+                detectColumns(headers);
+                
                 globalData = result.data;
-                headers = result.meta.fields;
+                populateDropdown(globalData);
+                
                 document.getElementById("statusMessage").className = "status-msg success";
-                document.getElementById("statusMessage").innerText = `✅ CSV Loaded! Found ${globalData.length} rows.`;
-                console.log("Headers:", headers);
+                document.getElementById("statusMessage").innerText = `✅ Loaded ${globalData.length} rows.`;
             },
             error: function(err) {
-                document.getElementById("statusMessage").innerText = "❌ Error loading CSV: " + err.message;
+                alert("Error: " + err.message);
             }
         });
     });
 
-    // 2. Generate Schedule
-    function generateSchedule() {
-        const inputVal = document.getElementById("searchInput").value.trim().toLowerCase();
-        const container = document.getElementById("outputArea");
-        const statusMsg = document.getElementById("statusMessage");
+    // Helper: Find correct column names regardless of case
+    function detectColumns(headers) {
+        // Create a map of UpperCase -> ActualHeader
+        const headerMap = {};
+        headers.forEach(h => headerMap[h.toUpperCase()] = h);
+
+        // Update our colMap to use the actual headers found in CSV
+        for (let key in colMap) {
+            if (headerMap[key]) {
+                colMap[key] = headerMap[key];
+            } else {
+                // Try fuzzy match if exact match fails
+                const fuzzy = headers.find(h => h.toUpperCase().includes(key));
+                if(fuzzy) colMap[key] = fuzzy;
+            }
+        }
+        console.log("Detected Columns:", colMap);
+    }
+
+    function populateDropdown(data) {
+        const select = document.getElementById("facultySelect");
+        select.innerHTML = '<option value="">-- Select Faculty --</option>';
         
-        container.innerHTML = ""; // Clear previous
-        statusMsg.innerText = "";
+        const facultySet = new Set();
+        let count = 0;
 
-        // Validations
-        if (globalData.length === 0) {
-            alert("Please upload the CSV file first.");
+        data.forEach(row => {
+            // Use the detected column names
+            const rawName = row[colMap.FACULTY];
+            const rawId = row[colMap.FACULTYID];
+
+            // Safety check: ensure fields exist
+            const name = rawName ? rawName.trim() : "Unknown";
+            const id = rawId ? rawId.trim() : "";
+
+            // We need at least an ID or a Name to make an option
+            if (id || (name && name !== "Unknown")) {
+                // If ID is missing, use Name as ID
+                const safeId = id || name; 
+                facultySet.add(`${name}|${safeId}`);
+            }
+        });
+
+        // Sort and add to dropdown
+        const sortedFaculties = Array.from(facultySet).sort();
+        
+        if (sortedFaculties.length === 0) {
+            alert("Could not find Faculty Names or IDs in the CSV columns. Please check column headers.");
             return;
         }
-        if (!inputVal) {
-            alert("Please enter a Faculty ID or Name.");
-            return;
-        }
 
-        // Initialize Timetable Structure
+        sortedFaculties.forEach(item => {
+            const [name, id] = item.split("|");
+            const option = document.createElement("option");
+            option.value = id; 
+            option.textContent = name === id ? name : `${name} (${id})`;
+            select.appendChild(option);
+            count++;
+        });
+
+        select.disabled = false;
+        // Auto-select first option for convenience
+        // select.selectedIndex = 1; 
+    }
+
+    function generateSchedule() {
+        const selectedId = document.getElementById("facultySelect").value;
+        const container = document.getElementById("outputArea");
+        
+        container.innerHTML = ""; 
+
+        if (!globalData.length) { alert("Upload CSV first."); return; }
+        if (!selectedId) { alert("Please select a faculty."); return; }
+
         const days = ["MON", "TUE", "WED", "THU", "FRI", "SAT"];
         const timetable = {};
         days.forEach(day => timetable[day] = { FN: "", AN: "" });
@@ -108,65 +193,56 @@
         let foundCount = 0;
         let facultyDisplayName = "";
 
-        // Process Data
-        try {
-            globalData.forEach((row, index) => {
-                // Safe Access helpers
-                const fId = row["FACULTYID"] ? String(row["FACULTYID"]).trim().toLowerCase() : "";
-                const fName = row["FACULTY"] ? String(row["FACULTY"]).trim().toLowerCase() : "";
+        globalData.forEach(row => {
+            const rowId = row[colMap.FACULTYID] ? row[colMap.FACULTYID].trim() : row[colMap.FACULTY] ? row[colMap.FACULTY].trim() : "";
 
-                // Check match (ID or Name)
-                if (fId === inputVal || fName.includes(inputVal)) {
+            if (rowId === selectedId) {
+                if (!facultyDisplayName) facultyDisplayName = row[colMap.FACULTY];
+
+                const dayRaw = row[colMap.DAY];
+                const sessionRaw = row[colMap.SESSION];
+
+                if(!dayRaw || !sessionRaw) return;
+
+                const day = dayRaw.trim().toUpperCase().substring(0, 3);
+                const session = sessionRaw.trim().toUpperCase();
+
+                if (timetable[day] && (session === "FN" || session === "AN")) {
                     foundCount++;
                     
-                    // Capture nice name for header
-                    if (!facultyDisplayName) {
-                        facultyDisplayName = row["FACULTY"] + (row["FACULTYID"] ? ` (${row["FACULTYID"]})` : "");
-                    }
+                    const batch = row[colMap.BATCH] || "";
+                    const course = row[colMap.COURSE] || "-";
+                    const room = row[colMap.ROOM] || "-";
 
-                    // Get Time Slot
-                    const day = row["DAY"] ? row["DAY"].trim().toUpperCase().substring(0, 3) : "";
-                    const session = row["SESSION"] ? row["SESSION"].trim().toUpperCase() : "";
+                    // Highlight Logic
+                    const isTargetBatch = batch.toUpperCase().includes("SU-B2");
+                    const highlightClass = isTargetBatch ? "highlight-su-b2" : "";
 
-                    if (timetable[day] && (session === "FN" || session === "AN")) {
-                        const batch = row["BATCH"] || "Unknown Batch";
-                        const course = row["COURSE"] || "-";
-                        const room = row["ROOM"] || "-";
+                    const cellHtml = `
+                        <div class="cell-content ${highlightClass}">
+                            <span class="batch-tag">${batch}</span>
+                            ${course}<br>
+                            <small>Room: ${room}</small>
+                        </div>
+                    `;
 
-                        const cellHtml = `
-                            <div class="cell-content">
-                                <span class="batch-tag">${batch}</span>
-                                ${course}<br>
-                                <small>Room: ${room}</small>
-                            </div>
-                        `;
-
-                        // Append if multiple classes in same slot (unlikely but possible)
-                        if (timetable[day][session] !== "") {
-                            timetable[day][session] += `<hr style="margin:5px 0; border-top:1px dashed #ccc;">` + cellHtml;
-                        } else {
-                            timetable[day][session] = cellHtml;
-                        }
+                    if (timetable[day][session] !== "") {
+                        timetable[day][session] += `<hr style="margin:5px 0;">` + cellHtml;
+                    } else {
+                        timetable[day][session] = cellHtml;
                     }
                 }
-            });
-        } catch (error) {
-            console.error(error);
-            alert("An error occurred while processing rows. Check console for details.");
-            return;
-        }
+            }
+        });
 
         if (foundCount === 0) {
-            statusMsg.className = "status-msg error";
-            statusMsg.innerText = `❌ No schedule found for "${inputVal}". \n(Checked ${globalData.length} rows).`;
+            container.innerHTML = `<h3 style="color:red; text-align:center;">No data found for selection.</h3>`;
             return;
         }
 
-        // Build Table
-        buildTable(facultyDisplayName || inputVal.toUpperCase(), timetable, days);
+        buildTable(facultyDisplayName || selectedId, timetable, days);
     }
 
-    // 3. Render HTML Table
     function buildTable(name, timetable, days) {
         const container = document.getElementById("outputArea");
 
